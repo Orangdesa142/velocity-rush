@@ -145,6 +145,18 @@ function drawDecor(ctx, track) {
     ctx.fillRect(-150, -34, 300, 68);
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     for (let i = -2; i <= 2; i += 1) ctx.fillRect(-140 + i * 60, -26, 48, 12);
+    // Crowd: speckles of coloured dots on the lower rows, so the stand reads
+    // as people watching instead of a flat purple block.
+    const crowdCols = ['#ffd93d', '#ff6b5e', '#7ddb7d', '#6cb8ff', '#f5f5f5', '#ff9f43'];
+    for (let row = 0; row < 3; row += 1) {
+      for (let i = 0; i < 20; i += 1) {
+        const hx = ((i * 37 + row * 91 + 7) % 280) - 140;
+        ctx.fillStyle = crowdCols[(i + row * 3) % crowdCols.length];
+        ctx.beginPath();
+        ctx.arc(hx, -6 + row * 11, 3.2, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
     ctx.fillStyle = '#5d4a86';
     ctx.fillRect(-150, -34, 300, 10);
     ctx.restore();
@@ -482,17 +494,22 @@ export function render(ctx, world, scale, offsetX, offsetY) {
   }
 
   const cam = cameraFor(state);
-  // Grass with mow stripes.
-  ctx.fillStyle = PALETTE.grass;
-  ctx.fillRect(cam.x - VIEW.width / 2 - 40, cam.y - VIEW.height / 2 - 40, VIEW.width + 80, VIEW.height + 80);
-  ctx.fillStyle = PALETTE.grassDark;
-  const stripe = 120;
-  const startStripe = Math.floor((cam.y - VIEW.height / 2) / stripe) * stripe;
-  for (let y = startStripe; y < cam.y + VIEW.height / 2 + stripe; y += stripe * 2) {
-    ctx.fillRect(cam.x - VIEW.width / 2 - 40, y, VIEW.width + 80, stripe);
-  }
   ctx.save();
   ctx.translate(VIEW.width / 2 - cam.x, VIEW.height / 2 - cam.y);
+  // Grass with mow stripes, drawn in world coordinates over the whole visible
+  // area so the view is covered no matter where the camera sits (drawing them
+  // in screen space with world-space camera values left a dark strip of the
+  // page background showing at the view's edge).
+  const grassLeft = cam.x - VIEW.width / 2 - 40;
+  const grassTop = cam.y - VIEW.height / 2 - 40;
+  ctx.fillStyle = PALETTE.grass;
+  ctx.fillRect(grassLeft, grassTop, VIEW.width + 80, VIEW.height + 80);
+  ctx.fillStyle = PALETTE.grassDark;
+  const stripe = 120;
+  const startStripe = Math.floor(grassTop / stripe) * stripe;
+  for (let y = startStripe; y < grassTop + VIEW.height + stripe; y += stripe * 2) {
+    ctx.fillRect(grassLeft, y, VIEW.width + 80, stripe);
+  }
   drawDecor(ctx, track);
   drawTrack(ctx, track);
   drawSkids(ctx, state);

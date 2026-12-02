@@ -20,6 +20,10 @@ export function createInput(canvas) {
   const held = new Set();
   const pressed = new Set();
   const mouse = { x: 0, y: 0, down: false, active: false };
+  // A click is an edge, not a level: a fast tap can press and release between
+  // two frames, and the old level-based `clicked` missed it, so the title
+  // screen sometimes ignored a click. Queue it until the frame reads it.
+  let clickQueued = false;
 
   function onKeyDown(e) {
     if (!ALL_KEYS.includes(e.code)) return;
@@ -39,6 +43,7 @@ export function createInput(canvas) {
   function onMouseDown(e) {
     updateMouse(e);
     mouse.down = true;
+    clickQueued = true;
   }
   function onMouseUp() {
     mouse.down = false;
@@ -48,6 +53,7 @@ export function createInput(canvas) {
     if (!t) return;
     updateMouse(t);
     mouse.down = e.touches.length > 0;
+    if (e.type === 'touchstart') clickQueued = true;
     if (e.cancelable) e.preventDefault();
   }
 
@@ -89,11 +95,12 @@ export function createInput(canvas) {
     get mutePressed() { return was(KEY.mute); },
     get restartPressed() { return was(KEY.restart); },
     get confirmPressed() { return was(KEY.confirm); },
-    /** True while a click/tap is held (used by menu buttons). */
-    get clicked() { return mouse.down; },
+    /** True on the frame a click/tap starts (used by menu buttons). */
+    get clicked() { return clickQueued; },
     /** Clear the just-pressed set; call once per frame. */
     endFrame() {
       pressed.clear();
+      clickQueued = false;
     },
   };
 }
