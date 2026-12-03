@@ -20,6 +20,9 @@ export function createInput(canvas) {
   const held = new Set();
   const pressed = new Set();
   const mouse = { x: 0, y: 0, down: false, active: false };
+  // On-screen touch buttons (◀ ▶ GAS REM) set these; the canvas itself no
+  // longer steers or throttles, so a touch never means "gas straight ahead".
+  const touch = { left: false, right: false, gas: false, brake: false };
   // A click is an edge, not a level: a fast tap can press and release between
   // two frames, and the old level-based `clicked` missed it, so the title
   // screen sometimes ignored a click. Queue it until the frame reads it.
@@ -49,10 +52,8 @@ export function createInput(canvas) {
     mouse.down = false;
   }
   function onTouch(e) {
-    const t = e.touches[0];
-    if (!t) return;
-    updateMouse(t);
-    mouse.down = e.touches.length > 0;
+    // Canvas touch is only a menu tap now (title / finish screens). Steering
+    // and throttle come from the on-screen buttons, never from the canvas.
     if (e.type === 'touchstart') clickQueued = true;
     if (e.cancelable) e.preventDefault();
   }
@@ -71,11 +72,17 @@ export function createInput(canvas) {
 
   return {
     mouse,
-    /** -1 left, 0 none, 1 right, from keys or from the mouse position. */
+    /** Set one on-screen touch button (left, right, gas, brake). */
+    setTouch(name, down) {
+      if (name in touch) touch[name] = down;
+    },
+    /** -1 left, 0 none, 1 right, from keys, touch buttons, or the mouse position. */
     steer(carScreenX) {
       let s = 0;
       if (has(KEY.left)) s -= 1;
       if (has(KEY.right)) s += 1;
+      if (touch.left) s -= 1;
+      if (touch.right) s += 1;
       if (s === 0 && mouse.active && !mouse.down) {
         // Mouse steering: the car follows the pointer's horizontal offset.
         const dx = mouse.x - carScreenX;
@@ -83,13 +90,13 @@ export function createInput(canvas) {
       }
       return s;
     },
-    /** True while the throttle is held: key, mouse button, or touch. */
+    /** True while the throttle is held: key, mouse button, or GAS button. */
     get throttle() {
-      return has(KEY.up) || mouse.down;
+      return has(KEY.up) || mouse.down || touch.gas;
     },
-    /** True while brake / reverse is held. */
+    /** True while brake / reverse is held: key or REM button. */
     get brake() {
-      return has(KEY.down);
+      return has(KEY.down) || touch.brake;
     },
     get pausePressed() { return was(KEY.pause); },
     get mutePressed() { return was(KEY.mute); },

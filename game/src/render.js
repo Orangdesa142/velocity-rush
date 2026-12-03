@@ -49,14 +49,32 @@ function decor(track) {
   return decorCache;
 }
 
-/** The camera: centred on the player, looking a little way down the road. */
-function cameraFor(state) {
+/** The camera: centred on the player, looking a little way down the road.
+ * `zoom` shrinks the visible world (3.5x on a phone) so the car reads big;
+ * the view is clamped tight so it never shows outside the world, and the
+ * camera eases toward its target instead of snapping every frame. */
+let smoothCam = null;
+function cameraFor(state, zoom) {
+  const visW = VIEW.width / zoom;
+  const visH = VIEW.height / zoom;
   const p = state.player;
-  let cx = p.x + Math.cos(p.angle) * p.speed * 0.22;
-  let cy = p.y + Math.sin(p.angle) * p.speed * 0.22;
-  cx = Math.max(VIEW.width / 2 - 160, Math.min(WORLD.width - VIEW.width / 2 + 160, cx));
-  cy = Math.max(VIEW.height / 2 - 160, Math.min(WORLD.height - VIEW.height / 2 + 160, cy));
-  return { x: cx, y: cy };
+  let tx = p.x + Math.cos(p.angle) * p.speed * 0.22;
+  let ty = p.y + Math.sin(p.angle) * p.speed * 0.22;
+  const minX = visW >= WORLD.width ? WORLD.width / 2 : visW / 2;
+  const maxX = visW >= WORLD.width ? WORLD.width / 2 : WORLD.width - visW / 2;
+  const minY = visH >= WORLD.height ? WORLD.height / 2 : visH / 2;
+  const maxY = visH >= WORLD.height ? WORLD.height / 2 : WORLD.height - visH / 2;
+  tx = Math.max(minX, Math.min(maxX, tx));
+  ty = Math.max(minY, Math.min(maxY, ty));
+  if (!smoothCam || state.screen === SCREEN_COUNTDOWN) {
+    smoothCam = { x: tx, y: ty, visW, visH };
+  } else {
+    smoothCam.x += (tx - smoothCam.x) * 0.15;
+    smoothCam.y += (ty - smoothCam.y) * 0.15;
+    smoothCam.visW = visW;
+    smoothCam.visH = visH;
+  }
+  return smoothCam;
 }
 
 function pathOf(ctx, points) {
@@ -307,7 +325,7 @@ function panel(ctx, x, y, w, h) {
   ctx.fill();
 }
 
-function drawHud(ctx, state, track) {
+function drawHud(ctx, state, track, isTouch = false) {
   const player = state.player;
   const pos = playerPosition(state);
   const lap = Math.min(player.lap + 1, LAPS);
@@ -335,28 +353,32 @@ function drawHud(ctx, state, track) {
   ctx.fillText(`BEST ${formatTime(player.bestLap || state.bestLap)}`, VIEW.width / 2, 64);
   // Top-right: minimap.
   drawMinimap(ctx, state, track, VIEW.width - 236, 22, 200, 118);
-  // Bottom-right: speed.
-  panel(ctx, VIEW.width - 216, VIEW.height - 104, 200, 88);
+  // Bottom-right: speed. On touch screens the GAS/REM buttons sit at the
+  // bottom-right, so the panel is lifted above them.
+  const speedLift = isTouch ? 150 : 0;
+  panel(ctx, VIEW.width - 216, VIEW.height - 104 - speedLift, 200, 88);
   ctx.textAlign = 'right';
   ctx.fillStyle = PALETTE.text;
   ctx.font = `900 52px ${FONT}`;
-  ctx.fillText(String(playerKmh(state)), VIEW.width - 96, VIEW.height - 36);
+  ctx.fillText(String(playerKmh(state)), VIEW.width - 96, VIEW.height - 36 - speedLift);
   ctx.fillStyle = PALETTE.muted;
   ctx.font = `700 18px ${FONT}`;
-  ctx.fillText('km/h', VIEW.width - 32, VIEW.height - 36);
+  ctx.fillText('km/h', VIEW.width - 32, VIEW.height - 36 - speedLift);
   // Speed bar.
   const ratio = Math.min(1, Math.abs(player.speed) / 640);
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
-  roundRect(ctx, VIEW.width - 200, VIEW.height - 26, 168, 8, 4);
+  roundRect(ctx, VIEW.width - 200, VIEW.height - 26 - speedLift, 168, 8, 4);
   ctx.fill();
   ctx.fillStyle = ratio > 0.85 ? '#e5534b' : PALETTE.gold;
-  roundRect(ctx, VIEW.width - 200, VIEW.height - 26, 168 * ratio, 8, 4);
+  roundRect(ctx, VIEW.width - 200, VIEW.height - 26 - speedLift, 168 * ratio, 8, 4);
   ctx.fill();
-  // Bottom-left: controls hint.
-  ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
-  ctx.font = `600 15px ${FONT}`;
-  ctx.fillText('W/↑ gas   S/↓ brake   ←/→ steer   mouse: hold to go   P pause   M sound', 18, VIEW.height - 18);
+  // Bottom-left: controls hint (keyboard only; touch has buttons instead).
+  if (!isTouch) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.font = `600 15px ${FONT}`;
+    ctx.fillText('W/↑ gas   S/↓ brake   ←/→ steer   mouse: hold to go   P pause   M sound', 18, VIEW.height - 18);
+  }
   // Centre message.
   if (state.message) {
     ctx.textAlign = 'center';
@@ -480,7 +502,7 @@ function drawPaused(ctx) {
 }
 
 /** Draw one frame. The 1280x720 logical view is scaled and centred on the canvas. */
-export function render(ctx, world, scale, offsetX, offsetY) {
+export function render(ctx, world, scale, offsetX, offsetY, zoom = 1, isTouch = false) {
   const { state, track } = world;
   ctx.save();
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -493,22 +515,26 @@ export function render(ctx, world, scale, offsetX, offsetY) {
     return;
   }
 
-  const cam = cameraFor(state);
+  const cam = cameraFor(state, zoom);
   ctx.save();
-  ctx.translate(VIEW.width / 2 - cam.x, VIEW.height / 2 - cam.y);
+  // Zoom the world around the centre of the screen, so the player car stays
+  // in the middle and reads big on a phone.
+  ctx.translate(VIEW.width / 2, VIEW.height / 2);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-cam.x, -cam.y);
   // Grass with mow stripes, drawn in world coordinates over the whole visible
   // area so the view is covered no matter where the camera sits (drawing them
   // in screen space with world-space camera values left a dark strip of the
   // page background showing at the view's edge).
-  const grassLeft = cam.x - VIEW.width / 2 - 40;
-  const grassTop = cam.y - VIEW.height / 2 - 40;
+  const grassLeft = cam.x - cam.visW / 2 - 40;
+  const grassTop = cam.y - cam.visH / 2 - 40;
   ctx.fillStyle = PALETTE.grass;
-  ctx.fillRect(grassLeft, grassTop, VIEW.width + 80, VIEW.height + 80);
+  ctx.fillRect(grassLeft, grassTop, cam.visW + 80, cam.visH + 80);
   ctx.fillStyle = PALETTE.grassDark;
   const stripe = 120;
   const startStripe = Math.floor(grassTop / stripe) * stripe;
-  for (let y = startStripe; y < grassTop + VIEW.height + stripe; y += stripe * 2) {
-    ctx.fillRect(grassLeft, y, VIEW.width + 80, stripe);
+  for (let y = startStripe; y < grassTop + cam.visH + stripe; y += stripe * 2) {
+    ctx.fillRect(grassLeft, y, cam.visW + 80, stripe);
   }
   drawDecor(ctx, track);
   drawTrack(ctx, track);
@@ -518,7 +544,7 @@ export function render(ctx, world, scale, offsetX, offsetY) {
   for (const car of ordered) drawCar(ctx, car, car === state.player);
   ctx.restore();
 
-  drawHud(ctx, state, track);
+  drawHud(ctx, state, track, isTouch);
   if (state.screen === SCREEN_COUNTDOWN) drawCountdown(ctx, state);
   if (state.screen === SCREEN_FINISH) drawFinish(ctx, state);
   if (state.screen === SCREEN_PAUSED) drawPaused(ctx);

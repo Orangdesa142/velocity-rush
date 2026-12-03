@@ -9,10 +9,31 @@
   #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   /* Read aloud, never shown: the status line screen readers announce. */
   #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* On-screen touch controls: only on touch / small screens (body.touch). */
+  #touch-ui { display: none; }
+  body.touch #touch-ui { display: block; }
+  .touch-btn {
+    position: fixed; z-index: 10; width: 64px; height: 64px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.5); background: rgba(12,16,24,0.55);
+    color: #fff; font: 700 22px system-ui, sans-serif; text-align: center;
+    line-height: 60px; user-select: none; -webkit-user-select: none;
+    touch-action: none; padding: 0; cursor: pointer;
+  }
+  .touch-btn:active { background: rgba(255,207,63,0.75); color: #111; }
+  #btn-left { left: 16px; bottom: 16px; }
+  #btn-right { left: 96px; bottom: 16px; }
+  #btn-gas { right: 16px; bottom: 16px; background: rgba(46,125,50,0.65); }
+  #btn-brake { right: 96px; bottom: 16px; background: rgba(180,40,30,0.6); }
 </style>
 </head>
 <body>
 <canvas id="game" aria-label="Velocity Rush: race three laps around the Ember Ring circuit against three rivals"></canvas>
+<div id="touch-ui" aria-label="Touch controls">
+  <button class="touch-btn" id="btn-left" data-touch="left" aria-label="Steer left">◀</button>
+  <button class="touch-btn" id="btn-right" data-touch="right" aria-label="Steer right">▶</button>
+  <button class="touch-btn" id="btn-brake" data-touch="brake" aria-label="Brake">REM</button>
+  <button class="touch-btn" id="btn-gas" data-touch="gas" aria-label="Accelerate">GAS</button>
+</div>
 <p id="status" role="status" aria-live="polite"></p>
 <script type="module" src="./src/main.js"></script>
 </body>

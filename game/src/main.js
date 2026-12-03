@@ -2,13 +2,13 @@
 // and the renderer together, and stages the screenshot scenes when the page is
 // opened with ?shot=start|play|battle|end&seed=N.
 
-import { STEP, VIEW } from './config.js';
+import { STEP, VIEW, ZOOM } from './config.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
 import { render } from './render.js';
 import { stageShot } from './shots.js';
 import {
-  createWorld, playerKmh, SCREEN_COUNTDOWN, SCREEN_FINISH, SCREEN_PAUSED,
+  autopilot, createWorld, playerKmh, SCREEN_COUNTDOWN, SCREEN_FINISH, SCREEN_PAUSED,
   SCREEN_RACE, SCREEN_TITLE, startRace, stepWorld, EVENT_BUMP, EVENT_FINISH,
   EVENT_LAP,
 } from './world.js';
@@ -25,6 +25,36 @@ const shotMode = shot === 'start' || shot === 'play' || shot === 'battle' || sho
 const world = createWorld(seed);
 const input = createInput(canvas);
 const audio = createAudio();
+
+// Touch mode: on-screen buttons + zoomed-in camera on coarse pointers or
+// narrow screens; desktop keeps the full 1280x720 view and keyboard/mouse.
+function computeTouchMode() {
+  return window.matchMedia('(pointer: coarse)').matches
+    || window.innerWidth < ZOOM.smallScreenCssWidth;
+}
+let isTouch = computeTouchMode();
+let zoom = isTouch ? ZOOM.small : ZOOM.desktop;
+function applyTouchMode() {
+  isTouch = computeTouchMode();
+  zoom = isTouch ? ZOOM.small : ZOOM.desktop;
+  document.body.classList.toggle('touch', isTouch);
+}
+applyTouchMode();
+for (const btn of document.querySelectorAll('#touch-ui [data-touch]')) {
+  const name = btn.getAttribute('data-touch');
+  const set = (down) => (e) => { e.preventDefault(); input.setTouch(name, down); };
+  btn.addEventListener('pointerdown', set(true));
+  btn.addEventListener('pointerup', set(false));
+  btn.addEventListener('pointercancel', set(false));
+  btn.addEventListener('pointerleave', set(false));
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+// Debug handle for automated tests (?debug): lets a test read the world and
+// drive the player with the same autopilot the rivals use.
+if (params.get('debug')) {
+  window.__vr = { world, input, autopilot };
+}
+
 let screen = SCREEN_TITLE;
 let lastCount = 4;
 let paused = false;
@@ -44,7 +74,7 @@ function resize() {
   return dpr;
 }
 let dpr = resize();
-window.addEventListener('resize', () => { dpr = resize(); });
+window.addEventListener('resize', () => { dpr = resize(); applyTouchMode(); });
 
 /** Read the player's control from keys and mouse for this step. */
 function playerControl() {
@@ -133,7 +163,7 @@ function frame(now) {
     input.endFrame();
   }
 
-  render(ctx, world, scale, offsetX, offsetY);
+  render(ctx, world, scale, offsetX, offsetY, zoom, isTouch);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

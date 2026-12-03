@@ -14,6 +14,10 @@ export const WORLD = { width: 2600, height: 1700 };
 /** The camera's view, in world units. */
 export const VIEW = { width: 1280, height: 720 };
 
+/** Camera zoom: on a small touch screen the view zooms in so the car reads
+ * big (about 11% of the screen width) instead of an ant; on desktop it stays 1. */
+export const ZOOM = { small: 3.5, desktop: 1, smallScreenCssWidth: 900 };
+
 /** Half the track's width, in world units. */
 export const TRACK_HALF = 62;
 
